@@ -40,6 +40,16 @@ export function costOf(t, l = 1) {
 export const canPay = (S, c, cost) => K.nat(S, c.owner).gold >= cost.gold && Object.entries(cost.goods).every(([g, n]) => c.stock[g] >= n);
 export function pay(S, c, cost) { K.nat(S, c.owner).gold -= cost.gold; for (const [g, n] of Object.entries(cost.goods)) c.stock[g] -= n; }
 export const buildQueue = (c) => c.plots.filter((p) => p && (p.b > 0 || p.up > 0)).length + c.towers.filter((t) => t && t.b > 0).length + (c.hallUp > 0 ? 1 : 0) + (c.wallUp > 0 ? 1 : 0);
+// 施工清單：依點擊先後排序。舊存檔的工程沒有順位，維持原本的施工順序並排在新工程前面
+export function buildJobs(c) {
+  const j = []; if (c.hallUp > 0) j.push({ k: 'hall', o: c.hallO || 0 }); if (c.wallUp > 0) j.push({ k: 'wall', o: c.wallO || 0 });
+  c.towers.forEach((t, i) => { if (t && t.b > 0) j.push({ k: 'tower', i, o: t.o || 0 }); });
+  c.plots.forEach((p, i) => { if (p && p.t !== 'part' && (p.b > 0 || p.up > 0)) j.push({ k: 'plot', i, o: p.o || 0 }); });
+  return j.sort((a, b) => a.o - b.o);
+}
+const nextOrder = (c) => (c.seq = (c.seq || 0) + 1);
+// 等候中的工程排第幾個；0 代表正在施工或沒有工程
+export const waitNo = (c, k, i) => Math.max(0, buildJobs(c).findIndex((j) => j.k === k && (i == null || j.i === i)) - slots(c) + 1);
 
 export function buildBlock(S, c, i) { // 回傳不能建造的原因，可建造時為 null
   return (t) => {
@@ -55,14 +65,14 @@ export const wonderPlots = (i) => { const x = (i % K.GW) & ~1, y = Math.floor(i 
 export function build(S, c, i, t, auto = false) {
   if (c.plots[i] || !K.plotOpen(i, c.lvl) || buildBlock(S, c, i)(t)) return false;
   const cost = costOf(t); if (!canPay(S, c, cost)) return false; pay(S, c, cost);
-  const p = { t, l: 1, b: B[t].days, bt: B[t].days }; if (auto) p.auto = 1;
+  const p = { t, l: 1, b: B[t].days, bt: B[t].days, o: nextOrder(c) }; if (auto) p.auto = 1;
   if (t === 'wonder') { const w = wonderPlots(i); w.forEach((j) => { c.plots[j] = { t: 'part', of: w[0], l: 1 }; }); c.plots[w[0]] = p; } else c.plots[i] = p;
   return true;
 }
 export function upgrade(S, c, i, auto = false) {
   const p = c.plots[i]; if (!p || p.b > 0 || p.up > 0 || p.l >= maxLevel(S, c, p.t)) return false;
   const cost = costOf(p.t, p.l + 1); if (!canPay(S, c, cost)) return false; pay(S, c, cost);
-  p.up = p.bt = Math.round(B[p.t].days * (1 + 0.5 * p.l)); p.auto = auto ? 1 : 0; return true;
+  p.up = p.bt = Math.round(B[p.t].days * (1 + 0.5 * p.l)); p.o = nextOrder(c); p.auto = auto ? 1 : 0; return true;
 }
 export function demolish(S, c, i) {
   const p = c.plots[i]; if (!p) return; const cost = costOf(p.t, 1);
@@ -74,11 +84,11 @@ export function hallBlock(S, c) {
   if (u.capital && c.id !== n.capital) return '只有首都能升到 5 級';
   if (n.tier < u.tier) return `全國人口要達到 ${D.TIERS[u.tier].toLocaleString()} 人`; if (c.pop < u.pop) return `城市人口要達到 ${u.pop.toLocaleString()} 人`; return null;
 }
-export function upHall(S, c) { const u = D.HALL_UP[c.lvl + 1]; if (hallBlock(S, c) || !canPay(S, c, u)) return false; pay(S, c, u); c.hallUp = c.hallT = u.days; return true; }
+export function upHall(S, c) { const u = D.HALL_UP[c.lvl + 1]; if (hallBlock(S, c) || !canPay(S, c, u)) return false; pay(S, c, u); c.hallUp = c.hallT = u.days; c.hallO = nextOrder(c); return true; }
 export function wallBlock(S, c) { const u = D.WALL_UP[c.wall + 1], n = K.nat(S, c.owner); if (!u) return '已達最高等級'; if (c.wallUp > 0) return '升級中'; if (n.tier < u.tier) return `全國人口 ${D.TIERS[u.tier].toLocaleString()} 人後開放`; if (c.battle) return '戰鬥中不能施工'; return null; }
-export function upWall(S, c) { const u = D.WALL_UP[c.wall + 1]; if (wallBlock(S, c) || !canPay(S, c, u)) return false; pay(S, c, u); c.wallUp = c.wallT = u.days; return true; }
+export function upWall(S, c) { const u = D.WALL_UP[c.wall + 1]; if (wallBlock(S, c) || !canPay(S, c, u)) return false; pay(S, c, u); c.wallUp = c.wallT = u.days; c.wallO = nextOrder(c); return true; }
 export function towerBlock(S, c, k) { const t = c.towers[k], l = t ? t.l + 1 : 1, u = D.TOWER_UP[l], n = K.nat(S, c.owner); if (k >= D.TOWER_OPEN[c.lvl]) return '市政廳升級後開放'; if (!u) return '已達最高等級'; if (t && t.b > 0) return '施工中'; if (n.tier < u.tier) return `全國人口 ${D.TIERS[u.tier].toLocaleString()} 人後開放`; if (c.battle) return '戰鬥中不能施工'; return null; }
-export function upTower(S, c, k) { if (towerBlock(S, c, k)) return false; const t = c.towers[k], l = t ? t.l + 1 : 1, u = D.TOWER_UP[l]; if (!canPay(S, c, u)) return false; pay(S, c, u); c.towers[k] = { l: l - 1, b: u.days, bt: u.days }; return true; }
+export function upTower(S, c, k) { if (towerBlock(S, c, k)) return false; const t = c.towers[k], l = t ? t.l + 1 : 1, u = D.TOWER_UP[l]; if (!canPay(S, c, u)) return false; pay(S, c, u); c.towers[k] = { l: l - 1, b: u.days, bt: u.days, o: nextOrder(c) }; return true; }
 
 export const give = (c, g, n) => { const m = storeCap(c), a = Math.max(0, Math.min(n, m - c.stock[g])); c.stock[g] += a; return a; };
 
@@ -200,12 +210,15 @@ export function dailyCity(S, c) {
   // 自動出售
   for (const k of D.GOOD_KEYS) { const lim = c.sell[k] ?? (c.auto ? cap * 0.8 : null); if (lim != null && c.stock[k] > lim) marketSell(S, c, k, Math.min(15, c.stock[k] - lim)); }
   // 施工
-  const sp = 1 + K.bonus(S, c.owner, 'build', m); let q = slots(c);
+  const sp = 1 + K.bonus(S, c.owner, 'build', m);
   if (!blocked) {
-    if (c.hallUp > 0 && q-- > 0) { c.hallUp -= sp; if (c.hallUp <= 0) { c.hallUp = 0; c.lvl++; c.dirty = 1; if (K.isPlayer(S, c.owner)) K.log(S, `${c.name}的市政廳升到 ${c.lvl} 級，城區擴大了`, { kind: 'good', city: c.id }); } }
-    if (c.wallUp > 0 && q-- > 0) { c.wallUp -= sp; if (c.wallUp <= 0) { c.wallUp = 0; c.wall++; c.wallHp = wallMax(c); c.dirty = 1; if (K.isPlayer(S, c.owner)) K.log(S, `${c.name}的城牆升到 ${c.wall} 級`, { kind: 'good', city: c.id }); } }
-    for (const w of c.towers) if (w && w.b > 0 && q-- > 0) { w.b -= sp; if (w.b <= 0) { w.b = 0; w.l++; } c.dirty = 1; }
-    for (const p of c.plots) { if (!p || p.t === 'part' || !(p.b > 0 || p.up > 0)) continue; if (q-- <= 0) break; const s = p.auto && m == null ? sp * R.autoSpeed : sp; c.dirty = 1; if (p.b > 0) { p.b -= s; if (p.b <= 0) { p.b = 0; if (p.t === 'wonder') finishWonder(S, c); } } else { p.up -= s; if (p.up <= 0) { p.up = 0; p.l++; } } }
+    for (const j of buildJobs(c).slice(0, slots(c))) {
+      c.dirty = 1;
+      if (j.k === 'hall') { c.hallUp -= sp; if (c.hallUp <= 0) { c.hallUp = 0; c.lvl++; if (K.isPlayer(S, c.owner)) K.log(S, `${c.name}的市政廳升到 ${c.lvl} 級，城區擴大了`, { kind: 'good', city: c.id }); } }
+      else if (j.k === 'wall') { c.wallUp -= sp; if (c.wallUp <= 0) { c.wallUp = 0; c.wall++; c.wallHp = wallMax(c); if (K.isPlayer(S, c.owner)) K.log(S, `${c.name}的城牆升到 ${c.wall} 級`, { kind: 'good', city: c.id }); } }
+      else if (j.k === 'tower') { const w = c.towers[j.i]; w.b -= sp; if (w.b <= 0) { w.b = 0; w.l++; } }
+      else { const p = c.plots[j.i], s = p.auto && m == null ? sp * R.autoSpeed : sp; if (p.b > 0) { p.b -= s; if (p.b <= 0) { p.b = 0; if (p.t === 'wonder') finishWonder(S, c); } } else { p.up -= s; if (p.up <= 0) { p.up = 0; p.l++; } } }
+    }
     if (c.wallHp < wallMax(c)) c.wallHp = Math.min(wallMax(c), c.wallHp + wallMax(c) * (c.stock.stone >= 0.5 ? 0.04 : 0.015)), c.stock.stone = Math.max(0, c.stock.stone - 0.5);
   }
   c.net = {}; for (const k of D.GOOD_KEYS) c.net[k] = c.stock[k] - before[k];
