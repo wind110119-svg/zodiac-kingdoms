@@ -57,6 +57,7 @@ export function drawBuilding(c, t, lvl, x, y) { // 在 46×46 的地塊上
   }
   c.restore();
 }
+function waitBadge(c, x, y, n, r = 9) { circle(c, x, y, r, '#fff'); circle(c, x, y, r - 1.5, '#1d2b49'); c.fillStyle = '#fff'; c.font = `${n > 9 ? r : r * 1.3}px Zodiac,sans-serif`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(String(n), x, y + 0.5); } // 排隊順位
 export function drawSite(c, x, y, p, big) { // 施工中
   const s = big ? BLOCK : PLOT; c.save(); c.translate(x, y); rr(c, 4, 4, s - 8, s - 8, 3); fill(c, '#cdaf78'); c.strokeStyle = '#8c6236'; c.lineWidth = 2; for (let i = 0; i < 4; i++) { const q = 8 + i * (s - 16) / 3; c.beginPath(); c.moveTo(q, 7); c.lineTo(q, s - 7); c.moveTo(7, q); c.lineTo(s - 7, q); c.stroke(); }
   circle(c, s / 2, s / 2, 12, '#fff'); c.beginPath(); c.moveTo(s / 2, s / 2); c.arc(s / 2, s / 2, 10, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * p); c.closePath(); fill(c, '#e2a52a'); circle(c, s / 2, s / 2, 5.5, '#fff'); c.restore();
@@ -84,6 +85,7 @@ export function paintCity(city, px = 3, view) {
   const cv = document.createElement('canvas'); cv.width = CW * px; cv.height = CH * px; const c = cv.getContext('2d'); c.scale(px, px); drawCity(c, city, view); return cv;
 }
 export function drawCity(c, city, o = {}) {
+  const wait = o.wait || {};
   const rnd = makeRng((city.seed || 1) * 97 + 3), lvl = city.lvl, N = city.owner ? NATIONS[city.owner] : { color: NEUTRAL_COLOR, dark: '#4f565c', ch: '' }, q = wallRect(lvl);
   const base = { plain: '#a6d36a', forest: '#86c166', hill: '#bcc777', coast: '#a9d578' }[city.terr];
   c.fillStyle = base; c.fillRect(0, 0, CW, CH);
@@ -106,12 +108,12 @@ export function drawCity(c, city, o = {}) {
     if (!plotOpen(i, lvl)) continue; const [x, y] = plotXY(i), p = city.plots[i], rn = makeRng((city.seed || 1) * 131 + i * 17);
     if (p && p.t === 'part') continue;
     if (!p) { const k = rn.int(1, 4); for (let j = 0; j < k; j++) { const a = x + rn.range(9, 38), b = y + rn.range(9, 38); if (city.terr === 'hill' && rn.next() < 0.35) rock(c, a, b, rn.range(4, 7)); else tree(c, a, b, rn.range(4.5, 7.5), rn.next() < 0.6 ? 1 : 0); } if (o.build) { c.strokeStyle = 'rgba(255,255,255,.95)'; c.lineWidth = 2; c.setLineDash([5, 4]); rr(c, x + 3, y + 3, 40, 40, 6); c.stroke(); c.setLineDash([]); } continue; }
-    if (p.b > 0) { drawSite(c, x, y, 1 - p.b / p.bt, p.t === 'wonder'); continue; }
+    if (p.b > 0) { drawSite(c, x, y, 1 - p.b / p.bt, p.t === 'wonder'); const n = wait['plot' + i]; if (n) { const h = (p.t === 'wonder' ? BLOCK : PLOT) / 2; waitBadge(c, x + h, y + h, n, 12); } continue; }
     if (p.t === 'wonder') { wonder(c, x, y); continue; }
     drawBuilding(c, p.t, p.l, x, y);
-    if (p.up > 0) { circle(c, x + 37, y + 9, 8, '#fff'); c.beginPath(); c.moveTo(x + 37, y + 9); c.arc(x + 37, y + 9, 6.5, -Math.PI / 2, -Math.PI / 2 + 6.283 * (1 - p.up / p.bt)); c.closePath(); fill(c, '#e2a52a'); }
+    if (p.up > 0 && wait['plot' + i]) waitBadge(c, x + 37, y + 9, wait['plot' + i]); else if (p.up > 0) { circle(c, x + 37, y + 9, 8, '#fff'); c.beginPath(); c.moveTo(x + 37, y + 9); c.arc(x + 37, y + 9, 6.5, -Math.PI / 2, -Math.PI / 2 + 6.283 * (1 - p.up / p.bt)); c.closePath(); fill(c, '#e2a52a'); }
   }
-  const [hx, hy] = blockXY(2, 3); hall(c, hx, hy, lvl, city.owner);
+  const [hx, hy] = blockXY(2, 3); hall(c, hx, hy, lvl, city.owner); if (wait.hall) waitBadge(c, hx + BLOCK - 12, hy + 12, wait.hall, 11);
   // 城牆
   const wl = city.wall, stone = wl >= 4 ? '#c3bcae' : wl >= 2 ? '#cfc5b3' : '#c4a878', edge = wl >= 2 ? '#978c7c' : '#8f7347', X = q.x - WALL, Y = q.y - WALL, Wd = q.w + WALL * 2, Hd = q.h + WALL * 2;
   const ring = (a, b) => { c.beginPath(); c.rect(X + a, Y + a, Wd - a * 2, Hd - a * 2); c.rect(X + b, Y + b, Wd - b * 2, Hd - b * 2); c.fill('evenodd'); };
@@ -121,5 +123,6 @@ export function drawCity(c, city, o = {}) {
   for (let a = X + 4; a < X + Wd - 8; a += 11) { cren(a, Y, 7, 5); cren(a, Y + Hd - 6, 7, 5); } for (let b = Y + 4; b < Y + Hd - 8; b += 11) { cren(X, b, 5, 7); cren(X + Wd - 5, b, 5, 7); }
   c.strokeStyle = 'rgba(90,75,50,.22)'; c.lineWidth = 1; for (let a = X + 14; a < X + Wd; a += 22) { c.beginPath(); c.moveTo(a, Y + 6); c.lineTo(a, Y + WALL - 8); c.moveTo(a, Y + Hd - WALL + 8); c.lineTo(a, Y + Hd - 7); c.stroke(); } for (let b = Y + 14; b < Y + Hd; b += 22) { c.beginPath(); c.moveTo(X + 6, b); c.lineTo(X + WALL - 8, b); c.moveTo(X + Wd - WALL + 8, b); c.lineTo(X + Wd - 6, b); c.stroke(); }
   const gxm = vx + ROAD / 2; gate(c, gxm, Y + WALL / 2, false, N); gate(c, X + WALL / 2, gy, true, N); gate(c, X + Wd - WALL / 2, gy, true, N); gate(c, gxm, Y + Hd - WALL / 2, false, N);
-  const open = [0, 4, 6, 8, 12, 12][lvl]; for (let k = 0; k < open; k++) { const [x, y] = towerXY(k, lvl), t = city.towers[k]; if (t && t.l > 0) drawTower(c, x, y, t.l, N); else { rr(c, x - 14, y - 14, 28, 28, 4); fill(c, shade('#b8ac99', -0.05)); c.strokeStyle = '#fff'; c.setLineDash([4, 3]); c.lineWidth = 1.5; rr(c, x - 11, y - 11, 22, 22, 4); c.stroke(); c.setLineDash([]); if (t && t.b > 0) drawSite(c, x - 23, y - 23, 1 - t.b / t.bt); } }
+  const open = [0, 4, 6, 8, 12, 12][lvl]; for (let k = 0; k < open; k++) { const [x, y] = towerXY(k, lvl), t = city.towers[k]; if (t && t.l > 0) drawTower(c, x, y, t.l, N); else { rr(c, x - 14, y - 14, 28, 28, 4); fill(c, shade('#b8ac99', -0.05)); c.strokeStyle = '#fff'; c.setLineDash([4, 3]); c.lineWidth = 1.5; rr(c, x - 11, y - 11, 22, 22, 4); c.stroke(); c.setLineDash([]); if (t && t.b > 0) drawSite(c, x - 23, y - 23, 1 - t.b / t.bt); } if (wait['tower' + k]) waitBadge(c, x, y, wait['tower' + k]); }
+  if (wait.wall) waitBadge(c, gxm + 34, Y + Hd - WALL / 2, wait.wall, 10);
 }
