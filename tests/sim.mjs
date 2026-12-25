@@ -3,10 +3,10 @@ import { newGame, step } from '../js/sim.js';
 import * as K from '../js/core.js';
 import * as D from '../js/data.js';
 import { aiNation } from '../js/ai.js';
-const N = +(process.argv[2] || 3), Y = +(process.argv[3] || 36), aggr = process.argv[4] || 'normal';
+const N = +(process.argv[2] || 3), Y = +(process.argv[3] || 36), aggr = process.argv[4] || 'normal', base = +(process.argv[5] || 1000);
 const tally = {};
 for (let g = 0; g < N; g++) {
-  const S = newGame({ seed: 1000 + g * 37, aggr, nation: D.NATION_KEYS[g % 5], win: { conquer: false, econ: false, wonder: false } }), P = S.player, marks = {}, t0 = Date.now(); let wars = 0;
+  const S = newGame({ seed: base + g * 37, aggr, nation: D.NATION_KEYS[g % 5], win: { conquer: false, econ: false, wonder: false } }), P = S.player, marks = {}, t0 = Date.now(); let wars = 0;
   for (let i = 0; i < Y * 800; i++) {
     step(S); if (S.st % 10 === 0) { const n = K.nat(S, P); if (n.alive) aiNation(S, P); for (const e of S.ev) if (e.text?.includes('宣戰')) wars++; S.ev.length = 0; if (S.over) S.over.seen = 1; if (n.alive && marks[n.tier] === undefined) marks[n.tier] = Math.floor(S.day);
       for (const c of S.cities) { if (!Number.isFinite(c.pop) || c.pop < 0) throw new Error('pop ' + c.name); for (const k in c.stock) if (!(c.stock[k] >= -1e-6)) throw new Error(`stock ${c.name} ${k} ${c.stock[k]}`); } }

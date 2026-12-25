@@ -44,8 +44,8 @@ export const buildQueue = (c) => c.plots.filter((p) => p && (p.b > 0 || p.up > 0
 export function buildBlock(S, c, i) { // 回傳不能建造的原因，可建造時為 null
   return (t) => {
     const b = B[t], n = K.nat(S, c.owner);
-    if (n.tier < b.tier) return `全國人口 ${D.TIERS[b.tier].toLocaleString()} 人後開放`;
     if (!canMake(c, t)) return `只能蓋在${Object.values(D.TERRAIN).find((x) => x.spec.includes(b.out)).n}城市`;
+    if (n.tier < b.tier) return `全國人口 ${D.TIERS[b.tier].toLocaleString()} 人後開放`;
     if (b.one && count(c, t)) return '這座城已經有了';
     if (t === 'wonder') { if (c.id !== n.capital) return '只能蓋在首都'; if (c.lvl < 5) return '首都要先升到 5 級'; if (i != null && wonderPlots(i).some((j) => c.plots[j] || !K.plotOpen(j, c.lvl))) return '需要一整個空街區'; }
     return null;
@@ -83,15 +83,15 @@ export function upTower(S, c, k) { if (towerBlock(S, c, k)) return false; const 
 export const give = (c, g, n) => { const m = storeCap(c), a = Math.max(0, Math.min(n, m - c.stock[g])); c.stock[g] += a; return a; };
 
 // ---- 市場 ----
-export const localBuy = (S, c, g) => D.GOODS[g].p * R.buy * c.mkt[g] * (1 - Math.max(0, K.bonus(S, c.owner, 'trade', K.mayorOf(S, c))));
+export const localBuy = (S, c, g) => D.GOODS[g].p * R.buy * Math.max(1, c.mkt[g]) * (1 - Math.max(0, K.bonus(S, c.owner, 'trade', K.mayorOf(S, c))));
 export const localSell = (S, c, g) => D.GOODS[g].p * R.sell * c.mkt[g] * (1 + K.bonus(S, c.owner, 'trade', K.mayorOf(S, c)));
 const press = (c, g, q) => { c.mkt[g] = K.clamp(c.mkt[g] + q * 0.012 * 300 / Math.max(250, c.pop), 0.08, 2.2); };
 export function marketBuy(S, c, g, q) { const n = K.nat(S, c.owner); q = Math.min(q, Math.floor(storeCap(c) - c.stock[g])); const cost = localBuy(S, c, g) * q; if (q <= 0 || n.gold < cost) return 0; n.gold -= cost; c.stock[g] += q; press(c, g, q); return q; }
-export function marketSell(S, c, g, q) { q = Math.min(q, c.stock[g]); if (q <= 0) return 0; const v = localSell(S, c, g) * q; const n = K.nat(S, c.owner); n.gold += v; n.inc += v; n.season += v; c.stock[g] -= q; press(c, g, -q); return v; }
+export function marketSell(S, c, g, q) { q = Math.min(q, c.stock[g]); if (q <= 0) return 0; const mine = K.isPlayer(S, c.owner), v = localSell(S, c, g) * q * (mine ? 1 : 0.5); const n = K.nat(S, c.owner); n.gold += v; n.inc += v; n.season += v; c.stock[g] -= q; press(c, g, mine ? -q : -q * 0.3); return v; }
 const CHAIN = { wheat: 'plain', bread: 'plain', cotton: 'plain', cloth: 'plain', clothes: 'plain', wood: 'forest', plank: 'forest', stone: 'hill', iron: 'hill', tool: 'hill', weapon: 'hill', fish: 'coast', clay: 'coast', brick: 'coast' };
 export const foreignPrice = (c, g) => D.GOODS[g].p * (CHAIN[g] === c.terr ? 0.78 : 1.2) * c.mkt[g];
 export const routeSell = (S, k, from, c, g) => foreignPrice(c, g) * 0.95 * (1 + K.bonus(S, k, 'trade', K.mayorOf(S, from)));
-export const routeBuy = (S, k, from, c, g) => foreignPrice(c, g) * 1.05 * (1 - Math.max(0, K.bonus(S, k, 'trade', K.mayorOf(S, from))));
+export const routeBuy = (S, k, from, c, g) => Math.max(routeSell(S, k, from, c, g) * 1.08, foreignPrice(c, g) / c.mkt[g] * Math.max(0.85, c.mkt[g]) * 1.05 * (1 - Math.max(0, K.bonus(S, k, 'trade', K.mayorOf(S, from)))));
 export const routeCap = (S, k) => K.citiesOf(S, k).reduce((a, c) => a + levels(c, 'market'), 0);
 export const cartCap = (c) => 1 + levels(c, 'post');
 export const cartsOut = (S, c) => S.carts.filter((x) => x.from === c.id && x.kind === 'move').length;

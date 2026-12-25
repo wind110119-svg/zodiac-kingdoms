@@ -1,0 +1,2 @@
+{ "name": "十二生肖國", "short_name": "十二生肖國", "start_url": "./", "scope": "./", "display": "standalone", "orientation": "portrait", "background_color": "#4fb3bf", "theme_color": "#4fb3bf", "lang": "zh-Hant",
+  "icons": [{ "src": "assets/icon-192.png", "sizes": "192x192", "type": "image/png" }, { "src": "assets/icon-512.png", "sizes": "512x512", "type": "image/png" }] }
