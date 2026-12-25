@@ -112,7 +112,7 @@ export const RULES = {
   tax: 3.2,               // 每 100 人每天金幣
   taxRate: { low: [0.7, 8, '輕稅'], mid: [1, 0, '一般'], high: [1.3, -14, '重稅'] },
   food: 1,                // 每 100 人每天
-  growth: 0.0046,
+  growth: 0.42,              // 100 人的城每天增加人數，隨人口的 0.4 次方增加
   troopShare: 0.2,
   overCap: 2.5,
   soldierPay: 0.02,
@@ -120,7 +120,7 @@ export const RULES = {
   distTax: 0.08, distMax: 0.4,
   adminStep: 0.05, adminFree: 3,
   store: 200,
-  buy: 1.6, sell: 0.5,
+  buy: 1.6, sell: 0.4,
   capBonus: 0.2,
   maxGenerals: 6,
   containOn: 0.4, containOff: 0.35, containDays: 160, containCool: 240,
