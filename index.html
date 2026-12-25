@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="十二生肖國">
+<meta name="theme-color" content="#4fb3bf">
+<meta name="description" content="在隨機生成的大島上，把一座城經營成強國。">
+<title>十二生肖國</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="assets/icon-192.png">
+<link rel="apple-touch-icon" href="assets/icon-180.png">
+<link rel="preload" href="assets/zodiac.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<div id="app">
+  <canvas id="view" aria-label="遊戲畫面"></canvas>
+  <div id="top"></div>
+  <div id="fab"></div>
+  <div id="speed"></div>
+  <nav id="nav"></nav>
+  <div id="sheet"></div>
+  <div id="toasts" aria-live="polite"></div>
+  <div id="modal"></div>
+</div>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>
