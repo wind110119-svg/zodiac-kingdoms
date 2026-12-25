@@ -225,7 +225,7 @@ export function moveTrain(c, dt) { const t = c.train[0]; if (!t || c.battle) ret
 export function dailyNation(S, k) {
   const n = K.nat(S, k), list = K.citiesOf(S, k); if (!list.length) return; n.inc = 0; n.season = n.season || 0;
   let tax = 0, mk = 0, up = 0, pop = 0, svc = 0; for (const c of list) {
-    const m = K.mayorOf(S, c), t = cityTax(S, c, m); c.tax = t.tax + t.market; tax += t.tax; mk += t.market; pop += c.pop; svc += 0.0004 * Math.pow(c.pop, 1.5);
+    const m = K.mayorOf(S, c), t = cityTax(S, c, m); c.tax = t.tax + t.market; tax += t.tax; mk += t.market; pop += c.pop; svc += Math.min(0.00035 * Math.pow(c.pop, 1.5), t.tax * 0.5);
     for (const p of c.plots) if (p && p.t !== 'part' && !(p.b > 0)) up += (D.UPKEEP[p.t] ?? D.UPKEEP.default) * (0.6 + 0.4 * p.l); for (const w of c.towers) if (w && w.l) up += 0.08 * w.l; dailyCity(S, c);
   }
   const step = 1 + R.adminStep * Math.max(0, list.length - R.adminFree), sal = K.onField(n).length * R.salary, sol = K.troops(S, k) * R.soldierPay, adm = (tax * 0.08 + svc + up + sal) * step;

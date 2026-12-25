@@ -5,7 +5,8 @@ import * as E from './econ.js';
 const B = D.BUILDINGS;
 
 function freePlot(c, t) { // 盡量和上下游放同街區
-  const open = []; for (let i = 0; i < 140; i++) if (!c.plots[i] && K.plotOpen(i, c.lvl)) open.push(i); if (!open.length) return -1;
+  const open = []; for (let i = 0; i < 140; i++) if (!c.plots[i] && K.plotOpen(i, c.lvl) && (t === 'wonder' || K.blockOf(i) !== 0)) open.push(i); // 左上角街區留給奇觀
+  if (!open.length) return -1;
   if (t === 'wonder') return open.find((i) => (i % 10) % 2 === 0 && Math.floor(i / 10) % 2 === 0 && E.wonderPlots(i).every((j) => !c.plots[j] && K.plotOpen(j, c.lvl))) ?? -1;
   const b = B[t], score = (i) => { let s = 0; const bl = K.blockOf(i), x = bl % 5, y = Math.floor(bl / 5); s -= (Math.abs(x - 2) + Math.abs(y - 3)) * (b.cat === 'live' || b.cat === 'public' ? 1.2 : -0.3); c.plots.forEach((p, j) => { if (!p || K.blockOf(j) !== bl || p.t === 'part') return; const q = B[p.t]; if (b.in && b.in[q.out]) s += 5; if (q.in && q.in[b.out]) s += 5; if (p.t === t) s += 1; if ((t === 'garden' && p.t === 'house') || (t === 'house' && p.t === 'garden')) s += 3; }); return s; };
   return open.reduce((a, i) => (score(i) > score(a) ? i : a), open[0]);
@@ -35,7 +36,7 @@ export function wants(S, c, focus = 'balance') {
   if (focus === 'industry' && has('sawmill') < 1 + size) T('sawmill');
   const tw = c.towers.findIndex((t, k) => k < D.TOWER_OPEN[c.lvl] && (!t || (!t.b && t.l < 1 + (tier > 1) + (tier > 3)))); if (tw >= 0 && c.pop > 160 && c.towers.filter((t) => t && t.l).length < Math.ceil(c.pop / 130) && !E.towerBlock(S, c, tw)) out.push({ tower: tw });
   if (c.pop > 150 * c.wall && !E.wallBlock(S, c)) out.push({ wall: 1 });
-  if (c.order < 70 && has('garden') < 5) T('garden'); if (tier >= 3 && !has('temple')) T('temple'); if (c.order < 66) out.push({ upt: 'yamen' });
+  if (c.order < 70 && has('garden') < 5) T('garden'); if (tier >= 3 && !has('temple')) T('temple'); if (tier >= 4 && c.lvl >= 5 && c.id === n.capital && !has('wonder')) out.unshift({ t: 'wonder' }); if (c.order < 66) out.push({ upt: 'yamen' });
   if (D.GOOD_KEYS.filter((g) => c.stock[g] > E.storeCap(c) * 0.9).length > 2 && has('store') < 1 + c.lvl) T('store');
   if (tier >= 1 && has('post') < 1 && K.citiesOf(S, c.owner).length > 1) T('post');
   out.push({ any: 1 }); return out;
@@ -44,7 +45,7 @@ export function costFor(S, c, w) { if (w.t) return E.costOf(w.t); if (w.hall) re
 const bestUp = (S, c, f) => { let b = -1, bs = 99; c.plots.forEach((p, i) => { if (!p || p.b > 0 || p.up > 0 || p.t === 'part' || !f(p) || p.l >= E.maxLevel(S, c, p.t)) return; if (p.l < bs) { bs = p.l; b = i; } }); return b; };
 
 function obtain(S, c, cost, keep) { // 向本地市場補足缺少的物資
-  const n = K.nat(S, c.owner); let extra = 0; const buy = []; for (const [g, q] of Object.entries(cost.goods)) { const d = Math.ceil(q - c.stock[g]); if (d > 0) { if (n.tier < 1 && !['wood', 'plank'].includes(g)) return false; if (d > 60) return false; buy.push([g, d]); extra += d * E.localBuy(S, c, g) * (1 + d * 0.003); } }
+  const n = K.nat(S, c.owner); let extra = 0; const buy = []; for (const [g, q] of Object.entries(cost.goods)) { const d = Math.ceil(q - c.stock[g]); if (d > 0) { if (n.tier < 1 && !['wood', 'plank'].includes(g)) return false; if (d > 200) return false; buy.push([g, d]); extra += d * E.localBuy(S, c, g) * (1 + d * 0.003); } }
   if (n.gold - keep < cost.gold + extra) return false; for (const [g, q] of buy) if (!E.marketBuy(S, c, g, q)) return false; return E.canPay(S, c, cost);
 }
 export function autoBuild(S, c, focus, keep = 0) {
