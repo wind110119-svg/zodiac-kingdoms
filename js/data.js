@@ -32,7 +32,8 @@ export const TERRAIN = {
 };
 
 // 全國人口解鎖門檻
-export const TIERS = [0, 300, 1500, 4000, 9000];
+export const TIERS = [0, 200, 1000, 3000, 7000];
+export const tierPop = (t) => TIERS[t].toLocaleString();
 export const TIER_NEWS = [
   '',
   '磚塊、工具、兵器、兵營，以及運輸與貿易',
