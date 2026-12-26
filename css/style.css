@@ -54,10 +54,12 @@ svg { display: block; }
 .bar { height: 9px; border-radius: 5px; background: #dfe6eb; overflow: hidden; } .bar > i { display: block; height: 100%; background: var(--jade); border-radius: 5px; }
 .attr { display: grid; grid-template-columns: 38px 1fr 28px; gap: 8px; align-items: center; font-size: 14.5px; margin: 5px 0; }
 /* 補充 */
+#nav button, #speed button, #fab button, #top .pill, #top .stat { touch-action: none; }
+.press { filter: brightness(.86); }
 #sheet:empty, #modal:empty, #fab:empty, #speed:empty, #nav:empty { display: none; }
 .sheet.tall { height: 78%; }
 #toasts { position: absolute; left: 12px; right: 12px; top: calc(var(--st) + 8px); display: grid; gap: 6px; justify-items: center; pointer-events: none; z-index: 30; }
-.toast { background: var(--ink); color: #fff; border-radius: 13px; padding: 9px 15px; font-size: 14.5px; max-width: 100%; animation: tin .18s ease-out; pointer-events: auto; } .toast.good { background: #1f6b4c; } .toast.bad { background: var(--seal); } .toast.war { background: #7a3a12; }
+.toast { background: var(--ink); color: #fff; border-radius: 13px; padding: 9px 15px; font-size: 14.5px; max-width: 100%; animation: tin .18s ease-out; } .toast.good { background: #1f6b4c; } .toast.bad { background: var(--seal); } .toast.war { background: #7a3a12; }
 @keyframes tin { from { opacity: 0; transform: translateY(-6px); } }
 #modal { position: absolute; inset: 0; background: rgba(20, 34, 54, .55); display: grid; place-items: center; padding: 22px; z-index: 40; }
 .box { background: #fff; border-radius: 22px; padding: 20px 18px 16px; width: 100%; max-width: 380px; max-height: 86%; overflow-y: auto; } .box h2 { font: 24px/1.25 ZodiacTitle, Zodiac; margin: 0 0 9px; } .box p { margin: 0 0 12px; } .btns { display: flex; gap: 9px; margin-top: 14px; flex-wrap: wrap; } .btns .btn { flex: 1; }

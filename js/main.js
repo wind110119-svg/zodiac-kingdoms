@@ -67,11 +67,11 @@ function drawCityView(S) {
 
 // ---- 介面更新 ----
 const cache = {}; const put = (id, html) => { if (cache[id] !== html) { cache[id] = html; $(id).innerHTML = html; } };
-let holding = false;
+let heldAt = 0, scrollAt = 0, press = null; const held = () => heldAt > 0 && performance.now() - heldAt < 4000, scrolling = () => performance.now() - scrollAt < 350; // 手指按著或正在捲動時不重畫按鈕
 function refresh(force) {
-  const S = G.S; if (!S) return; const sc = $('#top .chips')?.scrollLeft; put('#top', U.topBar()); if (sc) { const e = $('#top .chips'); if (e) e.scrollLeft = sc; }
+  const S = G.S; if (!S || held() || (scrolling() && !force)) return; const sc = $('#top .chips')?.scrollLeft; put('#top', U.topBar()); if (sc) { const e = $('#top .chips'); if (e) e.scrollLeft = sc; }
   put('#nav', U.navBar()); put('#speed', G.place ? '' : U.speedBar()); put('#fab', G.place ? '' : U.fabs());
-  if (holding && !force) return; let h = ''; if (G.place) { const b = D.BUILDINGS[G.place], cost = E.costOf(G.place), c = S.cities[G.city]; h = `<div class="place"><div class="f">點空地蓋${b.n}<div class="s num">${cost.gold} 金幣${Object.entries(cost.goods).map(([g, n]) => `、${D.GOODS[g].n} ${n}（有 ${n0(c.stock[g])}）`).join('')}</div></div><button class="btn sm" style="background:var(--gold);color:var(--ink)" data-a="endplace">完成</button></div>`; } else if (G.sheet) { h = U.P[G.sheet.k](); if (!h) G.sheet = null; }
+  let h = ''; if (G.place) { const b = D.BUILDINGS[G.place], cost = E.costOf(G.place), c = S.cities[G.city]; h = `<div class="place"><div class="f">點空地蓋${b.n}<div class="s num">${cost.gold} 金幣${Object.entries(cost.goods).map(([g, n]) => `、${D.GOODS[g].n} ${n}（有 ${n0(c.stock[g])}）`).join('')}</div></div><button class="btn sm" style="background:var(--gold);color:var(--ink)" data-a="endplace">完成</button></div>`; } else if (G.sheet) { h = U.P[G.sheet.k](); if (!h) G.sheet = null; }
   if (cache['#sheet'] !== h) { const old = $('#sheet .bd'), top = old?.scrollTop || 0, xs = [...document.querySelectorAll('#sheet .tabs')].map((e) => e.scrollLeft), same = cache.sk === G.sheet?.k; put('#sheet', h); if (same) { const n = $('#sheet .bd'); if (n) n.scrollTop = top; document.querySelectorAll('#sheet .tabs').forEach((e, i) => { e.scrollLeft = xs[i] || 0; }); } cache.sk = G.sheet?.k; }
 }
 const open = (k, o = {}) => { const p = G.sheet; if (p && !o.page) o.from = p.page ? { k: p.k, page: 1, tab: p.tab, f: p.f } : p.from; G.sheet = { k, ...o }; G.place = null; G.form.sure = null; refresh(true); };
@@ -125,16 +125,28 @@ const ACT = {
   fnation(k) { G.form.nation = k; G.form.foes = G.form.foes.filter((x) => x !== k); setup(); }, fcount(n) { G.form.count = +n; G.form.foes = G.form.foes.slice(0, +n - 1); setup(); }, fpick(v) { G.form.pick = !!v; setup(); }, ffoe(k) { const f = G.form.foes, i = f.indexOf(k); if (i >= 0) f.splice(i, 1); else if (f.length < G.form.count - 1) f.push(k); setup(); }, fcities(n) { G.form.cities = +n; setup(); }, faggr(a) { G.form.aggr = a; setup(); }, fwin(k) { G.form.win[k] = !G.form.win[k]; setup(); }, fpct(p) { G.form.conquerPct = +p; setup(); }, start() { const f = G.form; const S = newGame({ ...f, foes: f.pick && f.count < 5 ? f.foes : null }); begin(S, true); },
 };
 function tryBuild(i, t) { const S = S_(), c = C_(), cost = E.costOf(t); if (E.build(S, c, i, t)) { const w = queued('plot', t === 'wonder' ? E.wonderPlots(i)[0] : i); if (w) toast(w, 'good'); currentGoal(S); return true; } if (S.nations[S.player].gold < cost.gold) toast(`金幣不足，需要 ${cost.gold}`, 'bad'); else { const g = Object.entries(cost.goods).find(([k, v]) => c.stock[k] < v); toast(g ? `${D.GOODS[g[0]].n}不足，需要 ${g[1]}，可以到物資頁購買` : E.buildBlock(S, c, i)(t) || '這裡不能蓋', 'bad'); } return false; }
-document.addEventListener('click', (e) => { const b = e.target.closest('[data-a]'); if (!b || b.disabled) return; const [a, ...r] = b.dataset.a.split(':'); if (ACT[a]) ACT[a](...r); });
+// 點擊：自己判斷按下與放開，不靠瀏覽器的 click。手指稍微滑動或畫面正在更新時，點擊才不會落空
+let fired = 0; const act = (key) => { const [a, ...r] = key.split(':'); if (ACT[a]) ACT[a](...r); };
+const NATIVE = /^(import|export)$/; // 選檔案與下載要由瀏覽器的 click 觸發
+const dropPress = () => { if (press) press.el.classList.remove('press'); press = null; };
+document.addEventListener('pointerdown', (e) => {
+  heldAt = performance.now(); fired = 0; dropPress(); if (!e.isPrimary || e.button > 0) return; const b = e.target.closest?.('[data-a]'); if (!b || b.disabled || NATIVE.test(b.dataset.a) || heldAt - scrollAt < 120) return;
+  if (b.dataset.a.startsWith('speed:')) { fired = heldAt; heldAt = 0; act(b.dataset.a); return; } // 暫停與速度鍵按下就生效
+  press = { el: b, key: b.dataset.a, id: e.pointerId, x: e.clientX, y: e.clientY, slop: b.closest('.bd,.chips,.tabs,.setup,.box') ? 12 : 26 }; b.classList.add('press');
+}, true);
+addEventListener('pointermove', (e) => { if (heldAt) heldAt = performance.now(); if (press && e.pointerId === press.id && Math.hypot(e.clientX - press.x, e.clientY - press.y) > press.slop) dropPress(); }, true);
+addEventListener('pointerup', (e) => { heldAt = 0; const p = press; dropPress(); if (p && p.id === e.pointerId) { fired = performance.now(); act(p.key); } }, true);
+addEventListener('pointercancel', () => { heldAt = 0; dropPress(); }, true);
+document.addEventListener('scroll', () => { scrollAt = performance.now(); }, true);
+document.addEventListener('click', (e) => { if (e.detail > 0 && performance.now() - fired < 700) return; const b = e.target.closest('[data-a]'); if (b && !b.disabled) act(b.dataset.a); });
 document.addEventListener('input', (e) => { const r = e.target.dataset?.r; if (!r) return; const [k, u] = r.split(':'); if (k === 'mu') { G.form.u[u] = +e.target.value; $('#mu-' + u).textContent = `${e.target.value}/${e.target.max}`; } });
 document.addEventListener('change', (e) => { if (e.target.dataset?.r) refresh(true); });
-$('#app').addEventListener('pointerdown', (e) => { if (e.target.closest('#sheet')) holding = true; }); for (const t of ['pointerup', 'pointercancel']) addEventListener(t, () => { setTimeout(() => { holding = false; }, 60); });
 document.addEventListener('gesturestart', (e) => e.preventDefault()); document.addEventListener('touchmove', (e) => { if (!e.target.closest('.bd,.tabs,.chips,.setup,.box,input')) e.preventDefault(); }, { passive: false });
 
 // ---- 畫布手勢 ----
-const ptr = new Map(); let moved = 0, pinch = null;
-cv.addEventListener('pointerdown', (e) => { if (!G.S) return; cv.setPointerCapture(e.pointerId); ptr.set(e.pointerId, [e.clientX, e.clientY]); if (ptr.size === 1) moved = 0; else pinch = null; });
-cv.addEventListener('pointermove', (e) => { const p = ptr.get(e.pointerId); if (!p) return; const c = cam(), dx = e.clientX - p[0], dy = e.clientY - p[1]; if (ptr.size === 1) { moved += Math.abs(dx) + Math.abs(dy); if (moved > 7) { c.x -= dx / c.z; c.y -= dy / c.z; } } ptr.set(e.pointerId, [e.clientX, e.clientY]); if (ptr.size === 2) { moved = 99; const [a, b] = [...ptr.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]), r = cv.getBoundingClientRect(), mx = (a[0] + b[0]) / 2 - r.left, my = (a[1] + b[1]) / 2 - r.top; if (pinch) { const w = toWorld(pinch.x, pinch.y); c.z = c.z * d / pinch.d; c.z = K.clamp(c.z, G.min[G.view], G.view === 'map' ? G.min.map * 4 : 2.2); const w2 = toWorld(mx, my); c.x += w[0] - w2[0]; c.y += w[1] - w2[1]; } pinch = { d, x: mx, y: my }; } });
+const ptr = new Map(); let moved = 0, from = [0, 0], pinch = null;
+cv.addEventListener('pointerdown', (e) => { if (!G.S) return; cv.setPointerCapture(e.pointerId); ptr.set(e.pointerId, [e.clientX, e.clientY]); if (ptr.size === 1) { moved = 0; from = [e.clientX, e.clientY]; } else pinch = null; });
+cv.addEventListener('pointermove', (e) => { const p = ptr.get(e.pointerId); if (!p) return; const c = cam(), dx = e.clientX - p[0], dy = e.clientY - p[1]; if (ptr.size === 1) { if (Math.hypot(e.clientX - from[0], e.clientY - from[1]) > 10) moved = 99; if (moved > 7) { c.x -= dx / c.z; c.y -= dy / c.z; } } ptr.set(e.pointerId, [e.clientX, e.clientY]); if (ptr.size === 2) { moved = 99; const [a, b] = [...ptr.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]), r = cv.getBoundingClientRect(), mx = (a[0] + b[0]) / 2 - r.left, my = (a[1] + b[1]) / 2 - r.top; if (pinch) { const w = toWorld(pinch.x, pinch.y); c.z = c.z * d / pinch.d; c.z = K.clamp(c.z, G.min[G.view], G.view === 'map' ? G.min.map * 4 : 2.2); const w2 = toWorld(mx, my); c.x += w[0] - w2[0]; c.y += w[1] - w2[1]; } pinch = { d, x: mx, y: my }; } });
 const end = (e) => { if (!ptr.has(e.pointerId)) return; ptr.delete(e.pointerId); pinch = null; if (e.type === 'pointerup' && ptr.size === 0 && moved <= 7) { const r = cv.getBoundingClientRect(); tap(e.clientX - r.left, e.clientY - r.top); } }; cv.addEventListener('pointerup', end); cv.addEventListener('pointercancel', end);
 cv.addEventListener('wheel', (e) => { if (!G.S) return; e.preventDefault(); const r = cv.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top, w = toWorld(x, y), c = cam(); c.z = K.clamp(c.z * Math.exp(-e.deltaY * 0.0015), G.min[G.view], G.view === 'map' ? G.min.map * 4 : 2.2); const v = toWorld(x, y); c.x += w[0] - v[0]; c.y += w[1] - v[1]; }, { passive: false });
 function tap(x, y) {
@@ -153,11 +165,10 @@ function tap(x, y) {
 function drawBattleUI(force) {
   const S = G.S, b = S.battles.find((x) => x.id === G.battle), box = $('#modal'); if (!b) { ACT.leavebattle(); return; }
   if (!$('.battle')) { box.innerHTML = `<div class="battle"><div class="bh"><h2></h2><button class="pill" data-a="leavebattle" style="background:#31496b">離開畫面</button></div><canvas></canvas><div class="bs"></div></div>`; box.style.padding = 0; cache.b = null; }
-  $('.battle h2').textContent = b.kind === 'siege' ? `${b.att === S.player ? '攻打' : '防守'}${S.cities[b.city].name}` : '野戰'; const h = U.battleBody(b); if (cache.b !== h && (!holdB || force)) { cache.b = h; $('.battle .bs').innerHTML = h; }
+  $('.battle h2').textContent = b.kind === 'siege' ? `${b.att === S.player ? '攻打' : '防守'}${S.cities[b.city].name}` : '野戰'; const h = U.battleBody(b); if (cache.b !== h && !held()) { cache.b = h; $('.battle .bs').innerHTML = h; }
   const hd = $('.battle .bh').getBoundingClientRect(), bs = $('.battle .bs').getBoundingClientRect(), ap = $('#app').getBoundingClientRect(), y0 = hd.bottom - ap.top + 6, hh = Math.max(200, bs.top - ap.top - y0 + 18), c = $('.battle canvas'); if (c._h !== hh || c._w !== G.w) { c._h = hh; c._w = G.w; c.width = G.w * G.dpr; c.height = hh * G.dpr; c.style.height = hh + 'px'; c.style.top = y0 + 'px'; }
   const x = c.getContext('2d'); x.setTransform(G.dpr, 0, 0, G.dpr, 0, 0); const a = W.attArmy(S, b), d = W.defUnits(S, b), ct = b.kind === 'siege' ? S.cities[b.city] : null; if (a && d) drawBattle(x, G.w, hh, { id: b.id, kind: b.kind, terr: b.terr, attN: b.att, defN: b.def, att: a.u, def: d, wall: ct ? ct.wallHp / E.wallMax(ct) : 0, wallLvl: ct?.wall, towers: ct ? ct.towers.filter((t) => t && t.l).length : 0, phase: b.phase }, G.t);
 }
-let holdB = false; $('#modal').addEventListener('pointerdown', () => { holdB = true; }); addEventListener('pointerup', () => setTimeout(() => { holdB = false; }, 60));
 
 // ---- 流程 ----
 function begin(S, fresh) { unmodal(); $('#modal').style.padding = ''; G.S = S; bigQ.length = 0; G.view = fresh ? 'city' : 'map'; G.city = K.nat(S, S.player).capital; G.camFor = G.city; G.cam = { map: null, city: null }; G.sheet = null; G.place = null; G.battle = null; G.form = {}; G.art = {}; G.speed = fresh ? 1 : 0; for (const o of S.offers) o.shown = 0; document.querySelector('.title,.setup')?.remove(); refresh(true); fitCam(); camCity(); Save.save(S); if (fresh) modal(`${D.NATIONS[S.player].n}建國`, `<p>你從${S.cities[G.city].name}開始，有 100 位居民、${n0(K.nat(S, S.player).gold)} 金幣和 60 天的糧食。</p><p>先蓋伐木場和食物來源，再慢慢擴大。畫面上方的旗子會提示下一步。</p>`, [['bigok', '開始經營', 'seal']]); else toast('已暫停，按速度鍵繼續'); }
@@ -167,8 +178,8 @@ function setup() { const y = $('.setup')?.scrollTop || 0; overlay(U.setupScreen(
 let last = 0, acc = 0, tUI = 0, tSave = 0, tDraw = 0;
 function frame(now) {
   requestAnimationFrame(frame); const dt = Math.min(0.25, (now - last) / 1000 || 0); last = now; const S = G.S; G.t += dt * (G.speed ? 1 : 0);
-  if (S && G.speed && !(G.modal && !G.battle) && !(S.over && !S.over.seen)) { acc += dt * G.speed / (D.DAY_SECONDS * D.STEP); let n = 0; while (acc >= 1 && n++ < 12) { acc -= 1; step(S); if (S.ev.length) { drainEvents(); if (G.modal && !G.battle) break; } } if (acc > 2) acc = 0; }
-  if (S && (S.ev.length || !G.modal)) drainEvents();
+  if (S && G.speed && !(press && held()) && !(G.modal && !G.battle) && !(S.over && !S.over.seen)) { acc += dt * G.speed / (D.DAY_SECONDS * D.STEP); let n = 0; while (acc >= 1 && n++ < 12) { acc -= 1; step(S); if (S.ev.length) { drainEvents(); if (G.modal && !G.battle) break; } } if (acc > 2) acc = 0; }
+  if (S && !(press && held()) && (S.ev.length || !G.modal)) drainEvents();
   if (now - tDraw > 30) { tDraw = now; if (G.battle) drawBattleUI(); else draw(); }
   if (S && now - tUI > 400) { tUI = now; if (!G.battle) refresh(); } if (S && now - tSave > 15000) { tSave = now; if (!S.over || S.over.seen) Save.save(S); }
 }
