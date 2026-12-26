@@ -3,7 +3,7 @@ const { chromium, devices } = require('playwright'), fs = require('fs'), assert 
 (async () => {
   const b = await chromium.launch(), ctx = await b.newContext({ ...devices['iPhone X'], acceptDownloads: true }), p = await ctx.newPage(), errs = []; p.on('pageerror', (e) => errs.push(e.message)); p.on('console', (m) => m.type() === 'error' && errs.push(m.text()));
   const a = async (x) => p.locator(`[data-a="${x}"]`).first().click({ timeout: 4000 }), shot = async (n) => out && p.screenshot({ path: `${out}/e_${n}.png` }), G = (f) => p.evaluate(f);
-  const plot = (i) => p.evaluate(async (i) => { const m = await import('/js/art-city.js'), g = __zk, c = g.cam.city, t = document.querySelector('#top').getBoundingClientRect().bottom + 4, mid = (t + g.h - 130) / 2, [x, y] = m.plotXY(i); return [(x + 23 - c.x) * c.z + g.w / 2, (y + 23 - c.y) * c.z + mid]; }, i);
+  const plot = (i) => p.evaluate(async (i) => { const m = await import('/js/art-city.js'), g = __zk, c = g.cam.city, t = document.querySelector('#top').getBoundingClientRect().bottom + 4, mid = (t + g.h - 176) / 2, [x, y] = m.plotXY(i); return [(x + 23 - c.x) * c.z + g.w / 2, (y + 23 - c.y) * c.z + mid]; }, i);
   await p.goto('http://localhost:8123/'); await p.waitForSelector('.title'); await a('setup'); await a('fnation:pig'); await a('fcount:4'); await a('fpick:pick'); await a('ffoe:ox'); await a('ffoe:tiger'); await a('ffoe:horse'); await a('faggr:peace'); await a('start'); await a('bigok');
   assert.deepEqual(await G(() => Object.keys(__zk.S.nations)), ['pig', 'ox', 'tiger', 'horse']); assert.equal(await G(() => __zk.S.nations.pig.gold), 330);
   const spec = await G(() => __zk.S.cities[__zk.city].terr); // 照引導蓋

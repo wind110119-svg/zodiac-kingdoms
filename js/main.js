@@ -19,7 +19,7 @@ if (!CanvasRenderingContext2D.prototype.roundRect) CanvasRenderingContext2D.prot
 const cv = $('#view'), ctx = cv.getContext('2d');
 function resize() { const r = $('#app').getBoundingClientRect(); G.w = r.width; G.h = r.height; G.dpr = Math.min(3, window.devicePixelRatio || 1); cv.width = Math.round(G.w * G.dpr); cv.height = Math.round(G.h * G.dpr); G.dirty = true; }
 addEventListener('resize', () => { resize(); if (G.S) fitCam(); });
-const insets = () => { const s = getComputedStyle(document.documentElement), p = (k) => parseFloat(s.getPropertyValue(k)) || 0; const t = $('#top').getBoundingClientRect(); return { top: t.height ? t.bottom + 4 : 150, bot: 130 + p('--sb') }; };
+const insets = () => { const s = getComputedStyle(document.documentElement), p = (k) => parseFloat(s.getPropertyValue(k)) || 0; const t = $('#top').getBoundingClientRect(); return { top: t.height ? t.bottom + 4 : 150, bot: 176 + p('--sb') }; };
 
 // ---- 鏡頭 ----
 const bounds = () => (G.view === 'map' ? [MW, MH] : [CW, CH]);
@@ -52,7 +52,8 @@ function drawMap(S) {
 }
 function drawCityView(S) {
   const c = S.cities[G.city], c0 = cam(), wait = Object.fromEntries(E.buildJobs(c).slice(E.slots(c)).map((j, n) => [j.k + (j.i ?? ''), n + 1])), sig = `${c.id}|${c.lvl}|${c.wall}|${!!G.place}|${c.plots.map((p) => (p ? p.t[0] + p.t[1] + p.l + (p.b > 0 ? 'b' + Math.ceil(p.b) : '') + (p.up > 0 ? 'u' + Math.ceil(p.up) : '') : '')).join(',')}|${c.towers.map((t) => (t ? t.l + ':' + Math.ceil(t.b || 0) : '')).join(',')}|${c.owner}|${JSON.stringify(wait)}`;
-  if (G.art.citySig !== sig) { G.art.city = paintCity(c, 2.5, { build: !!G.place, wait }); G.art.citySig = sig; }
+  const now = performance.now(), hold = G.speed >= 20 && G.art.cityId === c.id && now - G.art.cityAt < 250; // 高速時限制重畫次數
+  if (G.art.citySig !== sig && !hold) { G.art.cityId = c.id; G.art.cityAt = now; G.art.city = paintCity(c, 2.5, { build: !!G.place, wait }); G.art.citySig = sig; }
   const [ox, oy] = toScreen(0, 0), z = c0.z; ctx.fillStyle = { plain: '#a6d36a', forest: '#86c166', hill: '#bcc777', coast: '#a9d578' }[c.terr]; ctx.fillRect(0, 0, G.w, G.h); if (c.terr === 'coast') { ctx.fillStyle = '#4fb3bf'; ctx.fillRect(ox + (CW - 45) * z, 0, G.w * 2, G.h); }
   ctx.imageSmoothingQuality = 'high'; ctx.drawImage(G.art.city, ox, oy, CW * z, CH * z);
   // 街上的居民、炊煙與停工標記
@@ -166,7 +167,7 @@ function setup() { const y = $('.setup')?.scrollTop || 0; overlay(U.setupScreen(
 let last = 0, acc = 0, tUI = 0, tSave = 0, tDraw = 0;
 function frame(now) {
   requestAnimationFrame(frame); const dt = Math.min(0.25, (now - last) / 1000 || 0); last = now; const S = G.S; G.t += dt * (G.speed ? 1 : 0);
-  if (S && G.speed && !(G.modal && !G.battle) && !(S.over && !S.over.seen)) { acc += dt * G.speed / (D.DAY_SECONDS * D.STEP); let n = 0; while (acc >= 1 && n++ < 6) { acc -= 1; step(S); if (S.ev.length) { drainEvents(); if (G.modal && !G.battle) break; } } if (acc > 2) acc = 0; }
+  if (S && G.speed && !(G.modal && !G.battle) && !(S.over && !S.over.seen)) { acc += dt * G.speed / (D.DAY_SECONDS * D.STEP); let n = 0; while (acc >= 1 && n++ < 12) { acc -= 1; step(S); if (S.ev.length) { drainEvents(); if (G.modal && !G.battle) break; } } if (acc > 2) acc = 0; }
   if (S && (S.ev.length || !G.modal)) drainEvents();
   if (now - tDraw > 30) { tDraw = now; if (G.battle) drawBattleUI(); else draw(); }
   if (S && now - tUI > 400) { tUI = now; if (!G.battle) refresh(); } if (S && now - tSave > 15000) { tSave = now; if (!S.over || S.over.seen) Save.save(S); }
