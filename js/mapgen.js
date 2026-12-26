@@ -12,6 +12,33 @@ export function landField(seed) {
   };
 }
 const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+export const SHORE = 4, QUAY = 1.6, INLAND = 7;    // 沿海城市離海的距離；其他城市至少離海多遠
+export function shoreOf(land, p, max = 14) { // 最近的海：距離與方向
+  for (let d = 1; d <= max; d += 0.5) for (let a = 0; a < 32; a++) { const u = Math.cos(a * Math.PI / 16), v = Math.sin(a * Math.PI / 16); if (land(p.x + u * d, p.y + v * d) <= 0) return { d, u, v }; }
+  return { d: max + 1, u: 0, v: 0 };
+}
+export function segDist(x, y, ax, ay, bx, by) { const dx = bx - ax, dy = by - ay, t = Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy || 1))); return Math.hypot(x - ax - dx * t, y - ay - dy * t); }
+export const pathDist = (pts, x, y) => { let m = 1e9; for (let i = 0; i < pts.length - 1; i++) m = Math.min(m, segDist(x, y, pts[i][0], pts[i][1], pts[i + 1][0], pts[i + 1][1])); return m; };
+// 畫地圖用的海岸：沿海城市前面一定有海，內陸城市周圍一定是陸地。舊存檔的城市位置不變，由海岸線遷就城市
+export function islandField(world) {
+  const base = landField(world.seed), bays = [], pads = world.cities.filter((t) => t.terr !== 'coast' && shoreOf(base, t, INLAND).d < INLAND);
+  for (const t of world.cities) {
+    if (t.terr !== 'coast') continue; let best = null;
+    for (let a = 0; a < 32; a++) {
+      const u = Math.cos(a * Math.PI / 16), v = Math.sin(a * Math.PI / 16); let d = SHORE; while (d < 22 && base(t.x + u * d, t.y + v * d) > 0) d += 0.5; if (d >= 22) continue;
+      let cost = d; for (let k = SHORE; k <= d; k += 1) { const x = t.x + u * k, y = t.y + v * k; for (const e of world.edges) if (pathDist(e.pts, x, y) < 5) cost += 4; for (const o of world.cities) if (o !== t && Math.hypot(o.x - x, o.y - y) < 11) cost += 8; }
+      if (!best || cost < best.cost) best = { cost, u, v, d };
+    }
+    if (best) { const R = 9, s = QUAY + R, e = Math.max(s + 1, best.d + 5); bays.push([t.x + best.u * s, t.y + best.v * s, t.x + best.u * e, t.y + best.v * e, R]); }
+  }
+  if (!bays.length && !pads.length) return base;
+  return (x, y) => {
+    let v = base(x, y); for (const b of bays) v = Math.min(v, (segDist(x, y, b[0], b[1], b[2], b[3]) - b[4]) * 0.05);
+    for (const t of pads) v = Math.max(v, (INLAND - Math.hypot(t.x - x, t.y - y)) * 0.05);
+    if (v < 0.1 && bays.length) { for (const e of world.edges) v = Math.max(v, Math.min(0.1, (2 - pathDist(e.pts, x, y)) * 0.05)); for (const t of world.cities) v = Math.max(v, Math.min(0.1, (QUAY - 0.2 - Math.hypot(t.x - x, t.y - y)) * 0.05)); }
+    return v;
+  };
+}
 
 export function articulation(n, edges) {
   const adj = Array.from({ length: n }, () => []);
@@ -41,10 +68,19 @@ function tryMap(seed, count, nationCount) {
   const inland = (x, y, m) => { for (let a = 0; a < 8; a++) if (land(x + Math.cos(a * 0.785) * m, y + Math.sin(a * 0.785) * m) <= 0) return false; return land(x, y) > 0; };
   while (pts.length < count) {
     const p = { x: r.range(8, W - 8), y: r.range(10, H - 10) };
-    if (inland(p.x, p.y, 5.5) && pts.every((q) => dist(p, q) > min)) { pts.push(p); fails = 0; }
+    if (inland(p.x, p.y, INLAND + 0.5) && pts.every((q) => dist(p, q) > min)) { pts.push(p); fails = 0; }
     else if (++fails > 400) { min -= 1; fails = 0; if (min < 15) return null; }
   }
   const n = count;
+  // 沿海城市：挑離海近的城市，直接移到海岸線上
+  const coast = new Set(), coastN = Math.max(2, Math.round(n * 0.27));
+  for (const i of r.shuffle(pts.map((_, i) => i))) {
+    if (coast.size >= coastN) break; const s = shoreOf(land, pts[i], 13); if (s.d > 13) continue;
+    const p = { x: pts[i].x + s.u * (s.d - SHORE), y: pts[i].y + s.v * (s.d - SHORE) }, q = shoreOf(land, p, 7);
+    if (p.x < 7 || p.x > W - 7 || p.y < 9 || p.y > H - 11 || q.d < SHORE - 0.5 || q.d > SHORE + 0.5 || pts.some((o, j) => j !== i && dist(o, p) < 15)) continue;
+    pts[i] = p; coast.add(i);
+  }
+  if (coast.size < coastN || pts.some((p, i) => !coast.has(i) && shoreOf(land, p, INLAND).d < INLAND)) return null;
   // Gabriel 圖：不會交叉的候選路線
   const cand = [];
   for (let a = 0; a < n; a++) for (let b = a + 1; b < n; b++) {
@@ -83,11 +119,7 @@ function tryMap(seed, count, nationCount) {
   }
   if (!best) return null;
   // 城市地形
-  const coastD = pts.map((p) => { for (let d = 2; d < 30; d += 1) for (let a = 0; a < 16; a++) if (land(p.x + Math.cos(a * 0.393) * d, p.y + Math.sin(a * 0.393) * d) <= 0) return d; return 30; });
-  const terr = Array(n).fill(null);
-  const coastN = Math.max(2, Math.round(n * 0.27));
-  r.shuffle(pts.map((_, i) => i).filter((i) => coastD[i] <= 11)).slice(0, coastN).forEach((i) => { terr[i] = 'coast'; });
-  if (terr.filter(Boolean).length < 2) return null;
+  const terr = pts.map((_, i) => (coast.has(i) ? 'coast' : null));
   const kinds = ['plain', 'forest', 'hill'];
   const c = { plain: 0, forest: 0, hill: 0 };
   // 起點與中立城市各自平均分配，讓各國附近資源相近

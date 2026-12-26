@@ -1,11 +1,12 @@
 // 規則檢查：node tests/rules.mjs
 import assert from 'node:assert/strict';
 import * as D from '../js/data.js'; import * as K from '../js/core.js'; import * as E from '../js/econ.js'; import * as W from '../js/war.js'; import * as A from '../js/ai.js';
-import { newGame, step } from '../js/sim.js'; import { generateMap, articulation, hops } from '../js/mapgen.js';
+import { newGame, step } from '../js/sim.js'; import { generateMap, articulation, hops, islandField, shoreOf } from '../js/mapgen.js';
 const run = (S, days) => { for (let i = 0; i < days * 10; i++) step(S); }, T = [], test = (n, f) => T.push([n, f]);
 const quiet = (o = {}) => newGame({ seed: 5, nation: 'ox', aggr: 'peace', win: { conquer: false, econ: false, wonder: false }, ...o });
 
 test('地圖保底：全部可到達、至少 2 個樞紐、起點不相鄰且有中立鄰居', () => { for (const n of [10, 12, 15]) for (let s = 0; s < 25; s++) { const m = generateMap(s * 991 + n, n, 5); assert(hops(n, m.edges, 0).every((d) => d < 99)); assert(articulation(n, m.edges).length >= 2); assert(m.cities.filter((c) => c.hub).length >= 2); for (const a of m.starts) { const nb = m.edges.filter((e) => e.a === a || e.b === a).map((e) => (e.a === a ? e.b : e.a)); assert(nb.some((x) => !m.starts.includes(x))); assert(!nb.some((x) => m.starts.includes(x))); assert(!m.cities[a].hub); } } });
+test('海岸：沿海城市貼海、內陸城市不靠海、道路都在陸地上', () => { for (const n of [10, 12, 15]) for (let s = 0; s < 8; s++) { const m = generateMap(s * 577 + n, n, 5), f = islandField(m); for (const c of m.cities) { const d = shoreOf(f, c).d; assert(f(c.x, c.y) > 0); assert(c.terr === 'coast' ? d <= 3 : d >= 6, `${c.terr} ${d}`); } for (const e of m.edges) for (const [x, y] of e.pts) assert(f(x, y) > 0); } });
 test('同種子相同地圖，不同種子不同', () => { assert.deepEqual(generateMap(7), generateMap(7)); assert.notDeepEqual(generateMap(7).cities, generateMap(8).cities); });
 test('資料：14 種物資、5 國各 12 將、類型各 4 位、專屬 4 位', () => { assert.equal(D.GOOD_KEYS.length, 14); for (const k of D.NATION_KEYS) { const g = D.GENERALS[k]; assert.equal(g.length, 12); for (const t of 'cmb') assert.equal(g.filter((x) => x.type === t).length, 4); assert.equal(g.filter((x) => x.title).length, 4); for (const x of g) if (x.act) assert(D.ACTIVES[x.act]); } });
 test('加成合計上限 20%', () => { const S = quiet({ nation: 'tiger' }); assert(K.atkBonus(S, 'tiger', 'inf', 0, { inf: 0.15 }) <= 0.2 + 1e-9); assert(K.atkBonus(S, 'tiger', 'inf', 0, { inf: 0.15 }) > 0.199); });

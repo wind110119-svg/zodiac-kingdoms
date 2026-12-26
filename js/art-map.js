@@ -1,5 +1,5 @@
 // 大島地圖的靜態底圖
-import { W, H, landField } from './mapgen.js';
+import { W, H, islandField, pathDist } from './mapgen.js';
 import { makeRng, makeNoise } from './rng.js';
 import { tree, circle, shade, poly, fill, hipRoof, banner, rr } from './draw-util.js';
 import { NATIONS, NEUTRAL_COLOR } from './data.js';
@@ -35,10 +35,18 @@ function mountain(c, x, y, r, rnd, snow) {
   poly(c, [[x - r * 0.55, y - r * 0.18], [T[0] - r * 0.2, T[1] + h * 0.45], [x - r * 0.18, y - r * 0.1]]); fill(c, '#8f9793');
   if (snow) { poly(c, [T, [T[0] - r * 0.33, T[1] + h * 0.34], [T[0] - r * 0.12, T[1] + h * 0.27], [T[0] + r * 0.05, T[1] + h * 0.42], [T[0] + r * 0.2, T[1] + h * 0.28], [T[0] + r * 0.36, T[1] + h * 0.35]]); fill(c, '#f4f7f7'); }
 }
-function hill(c, x, y, r) {
-  c.beginPath(); c.ellipse(x + r * 0.25, y + r * 0.1, r * 1.1, r * 0.42, 0, 0, 7); fill(c, 'rgba(40,70,30,.2)');
-  c.beginPath(); c.moveTo(x - r, y + r * 0.15); c.quadraticCurveTo(x - r * 0.5, y - r * 1.05, x, y - r * 0.95); c.quadraticCurveTo(x + r * 0.55, y - r * 0.95, x + r, y + r * 0.15); c.quadraticCurveTo(x, y + r * 0.42, x - r, y + r * 0.15); fill(c, '#c0a05e');
-  c.beginPath(); c.moveTo(x - r, y + r * 0.15); c.quadraticCurveTo(x - r * 0.5, y - r * 1.05, x, y - r * 0.95); c.quadraticCurveTo(x - r * 0.25, y - r * 0.3, x - r * 0.35, y + r * 0.28); fill(c, '#d8bd7c');
+// 丘陵的高度：以丘陵城市和丘陵路段為中心，往外慢慢降低
+function hillHeight(world, land, nz) {
+  const roads = world.edges.filter((e) => e.terr === 'hill').map((e) => e.pts.slice(3, 14));
+  return (x, y) => {
+    let d = 1e9, o = 1e9; for (const t of world.cities) { const k = Math.hypot(t.x - x, t.y - y); if (t.terr === 'hill') d = Math.min(d, k); else o = Math.min(o, k); }
+    let v = Math.min(1 - d / 15, (o - d) * 0.09); for (const p of roads) v = Math.max(v, Math.min(0.62 * (1 - pathDist(p, x, y) / 6), (o - 5) * 0.12));
+    return Math.min(v * (0.45 + 1.25 * nz(x / 7 + 80, y / 7, 2)), (land(x, y) - 0.03) * 6);
+  };
+}
+function paintHills(c, world, land, nz) { // 等高線：一圈比一圈高，顏色越深
+  const h = hillHeight(world, land, nz), grid = new Map(), f = (x, y) => { const k = x * 1000 + y; let v = grid.get(k); if (v === undefined) grid.set(k, v = h(x, y)); return v; };
+  ['#cdcb7c', '#d3c274', '#d2b568', '#c9a45a', '#bc924c', '#ab7f40'].forEach((col, i) => { const p = contour((x, y) => f(x, y) - (0.06 + i * 0.125), 0.5); c.fillStyle = col; c.fill(p); c.strokeStyle = i % 2 ? 'rgba(112,76,28,.8)' : 'rgba(125,90,40,.6)'; c.lineWidth = i % 2 ? 0.3 : 0.2; c.stroke(p); });
 }
 export function roadPath(pts, k = 1) {
   const p = new Path2D(); p.moveTo(pts[0][0] * k, pts[0][1] * k);
@@ -49,7 +57,7 @@ export const MAP_PX = 13;
 export function paintMap(world, px = MAP_PX) {
   const cv = document.createElement('canvas'); cv.width = W * px; cv.height = H * px;
   const c = cv.getContext('2d'); c.scale(px, px);
-  const land = landField(world.seed), rnd = makeRng(world.seed + 5), nz = makeNoise(world.seed + 9);
+  const land = islandField(world), rnd = makeRng(world.seed + 5), nz = makeNoise(world.seed + 9);
   c.fillStyle = '#4fb3bf'; c.fillRect(0, 0, W, H);
   c.strokeStyle = 'rgba(255,255,255,.28)'; c.lineWidth = 0.28; c.lineCap = 'round';
   for (let i = 0; i < 150; i++) { const x = rnd.range(1, W - 5), y = rnd.range(2, H - 2); if (land(x, y) > -0.16) continue; c.beginPath(); c.moveTo(x, y); c.quadraticCurveTo(x + 1, y - 0.8, x + 2, y); c.quadraticCurveTo(x + 3, y + 0.8, x + 4, y); c.stroke(); }
@@ -61,8 +69,9 @@ export function paintMap(world, px = MAP_PX) {
   // 色塊：城市周邊依地形上色
   const near = (x, y) => { let b = null, bd = 1e9; for (const t of world.cities) { const d = Math.hypot(t.x - x, t.y - y); if (d < bd) { bd = d; b = t; } } return [b, bd]; };
   const zone = (kind, reach) => (x, y) => { const [b, d] = near(x + (nz(x / 6, y / 6) - 0.5) * 9, y + (nz(x / 6 + 40, y / 6) - 0.5) * 9); return b.terr === kind ? reach - d : -1; };
-  const soft = [['plain', '#b5d86c', 11], ['forest', '#7dbb63', 14], ['hill', '#c5c777', 13], ['coast', '#aad578', 9]];
+  const soft = [['plain', '#b5d86c', 11], ['forest', '#7dbb63', 14], ['coast', '#aad578', 9]];
   soft.forEach(([k, col, r]) => { c.fillStyle = col; c.fill(contour(zone(k, r))); });
+  paintHills(c, world, land, nz);
   // 平原田畝
   world.cities.filter((t) => t.terr === 'plain').forEach((t) => { for (let i = 0; i < 9; i++) { const a = rnd.range(0, 6.28), d = rnd.range(5.5, 9.5), x = t.x + Math.cos(a) * d, y = t.y + Math.sin(a) * d; if (roadDist(world, x + 1.5, y + 1) < 2.1 || land(x, y) < 0.08) continue; const w = rnd.range(2.4, 3.6), h = 2.2, col = rnd.pick(['#e8c95a', '#dcb948', '#cfd46a']); c.fillStyle = 'rgba(80,90,30,.18)'; c.fillRect(x + 0.2, y + 0.25, w, h); c.fillStyle = col; c.fillRect(x, y, w, h); c.strokeStyle = 'rgba(140,105,20,.35)'; c.lineWidth = 0.16; for (let k = 0.45; k < h; k += 0.45) { c.beginPath(); c.moveTo(x, y + k); c.lineTo(x + w, y + k); c.stroke(); } } });
   c.restore();
@@ -77,14 +86,14 @@ export function paintMap(world, px = MAP_PX) {
     const x = rnd.range(3, W - 3), y = rnd.range(4, H - 3), [b, d] = near(x, y);
     if (land(x, y) < 0.05) continue;
     if (d > 9.5 && nz(x / 7, y / 7, 2) > 0.56 && ok(x, y - 1, 2.8, 7) && !items.some((t) => t.m && Math.hypot(t.x - x, t.y - y) < 1.9)) { const r = rnd.range(1.6, 2.9); items.push({ m: 1, x, y, f: () => mountain(c, x, y, r, rnd, r > 2.4) }); continue; }
-    if (b.terr === 'hill' && d < 13 && ok(x, y - 0.5, 1.8, 4.6) && rnd.next() < 0.6) { const r = rnd.range(1.2, 2); add(x, y, (X, Y) => hill(c, X, Y, r)); continue; }
+    if (b.terr === 'hill' && d < 14) continue;
     if (ok(x, y, 1.3, 4) && (b.terr === 'forest' ? d < 14 : nz(x / 5 + 9, y / 5, 2) > 0.62)) { const n = b.terr === 'forest' ? 3 : 1; for (let k = 0; k < n; k++) { const X = x + rnd.range(-1.6, 1.6), Y = y + rnd.range(-1.3, 1.3), r = rnd.range(0.55, 0.95), kd = rnd.next() < 0.6 ? 1 : 0; if (ok(X, Y, 1.3, 3.6)) add(X, Y, () => tree(c, X, Y, r, kd)); } }
   }
-  world.edges.forEach((e) => { if (e.terr === 'plain') return; for (let i = 3; i < 14; i++) for (const s of [-1, 1]) { const p = e.pts[i], q = e.pts[i + 1], L = Math.hypot(q[0] - p[0], q[1] - p[1]) || 1, o = rnd.range(1.6, 3.2) * s, x = p[0] - (q[1] - p[1]) / L * o, y = p[1] + (q[0] - p[0]) / L * o; if (!ok(x, y, 1.3, 4)) continue; if (e.terr === 'forest') { const r = rnd.range(0.6, 1), k = rnd.next() < 0.6 ? 1 : 0; add(x, y, () => tree(c, x, y, r, k)); } else if (i % 2) { const r = rnd.range(1.1, 1.6); if (roadDist(world, x, y) > 1.7) add(x, y, () => hill(c, x, y, r)); } } });
+  world.edges.forEach((e) => { if (e.terr !== 'forest') return; for (let i = 3; i < 14; i++) for (const s of [-1, 1]) { const p = e.pts[i], q = e.pts[i + 1], L = Math.hypot(q[0] - p[0], q[1] - p[1]) || 1, o = rnd.range(1.6, 3.2) * s, x = p[0] - (q[1] - p[1]) / L * o, y = p[1] + (q[0] - p[0]) / L * o; if (!ok(x, y, 1.3, 4)) continue; const r = rnd.range(0.6, 1), k = rnd.next() < 0.6 ? 1 : 0; add(x, y, () => tree(c, x, y, r, k)); } });
   items.sort((a, b) => a.y - b.y).forEach((t) => t.f());
   return cv;
 }
-function roadDist(world, x, y) { let m = 1e9; for (const e of world.edges) for (let i = 0; i < e.pts.length - 1; i++) { const [ax, ay] = e.pts[i], [bx, by] = e.pts[i + 1], dx = bx - ax, dy = by - ay, t = Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy || 1))), d = (x - ax - dx * t) ** 2 + (y - ay - dy * t) ** 2; if (d < m) m = d; } return Math.sqrt(m); }
+const roadDist = (world, x, y) => Math.min(...world.edges.map((e) => pathDist(e.pts, x, y)));
 
 // 地圖上的城市標記；s 為螢幕縮放（1 單位 = s px）
 export function drawCityMark(c, x, y, o) {
