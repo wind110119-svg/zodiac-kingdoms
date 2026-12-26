@@ -50,6 +50,24 @@ export function buildJobs(c) {
 const nextOrder = (c) => (c.seq = (c.seq || 0) + 1);
 // 等候中的工程排第幾個；0 代表正在施工或沒有工程
 export const waitNo = (c, k, i) => Math.max(0, buildJobs(c).findIndex((j) => j.k === k && (i == null || j.i === i)) - slots(c) + 1);
+// 取消施工：還沒動工全額退還，已動工退七成。退還的建材可以超過倉庫上限，才不會被截掉
+export function cancelInfo(c, k, i) {
+  const p = c.plots[i], t = c.towers[i]; let left, total, cost;
+  if (k === 'hall' && c.hallUp > 0) [left, total, cost] = [c.hallUp, c.hallT, D.HALL_UP[c.lvl + 1]];
+  else if (k === 'wall' && c.wallUp > 0) [left, total, cost] = [c.wallUp, c.wallT, D.WALL_UP[c.wall + 1]];
+  else if (k === 'tower' && t && t.b > 0) [left, total, cost] = [t.b, t.bt, D.TOWER_UP[t.l + 1]];
+  else if (k === 'plot' && p && p.t !== 'part' && (p.b > 0 || p.up > 0)) [left, total, cost] = [p.b > 0 ? p.b : p.up, p.bt, costOf(p.t, p.b > 0 ? 1 : p.l + 1)];
+  else return null;
+  const begun = left < total - 1e-6, r = begun ? 0.7 : 1;
+  return { begun, gold: Math.round(cost.gold * r), goods: Object.fromEntries(Object.entries(cost.goods).map(([g, n]) => [g, Math.round(n * r)]).filter(([, n]) => n > 0)) };
+}
+export function cancelJob(S, c, k, i) {
+  const r = cancelInfo(c, k, i); if (!r) return false; K.nat(S, c.owner).gold += r.gold; for (const [g, n] of Object.entries(r.goods)) c.stock[g] += n; c.dirty = 1;
+  if (k === 'hall') c.hallUp = 0; else if (k === 'wall') c.wallUp = 0;
+  else if (k === 'tower') c.towers[i] = c.towers[i].l > 0 ? { l: c.towers[i].l, b: 0 } : null;
+  else if (c.plots[i].b > 0) { if (c.plots[i].t === 'wonder') wonderPlots(i).forEach((j) => { c.plots[j] = null; }); else c.plots[i] = null; } else c.plots[i].up = 0;
+  return true;
+}
 
 export function buildBlock(S, c, i) { // 回傳不能建造的原因，可建造時為 null
   return (t) => {
