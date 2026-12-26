@@ -47,7 +47,7 @@ export function topBar() {
 }
 const PR = ['bread', 'fish', 'wheat', 'wood', 'plank', 'brick', 'stone', 'tool', 'weapon', 'clothes', 'iron', 'clay', 'cotton', 'cloth']; const prio = (k) => PR.indexOf(k);
 export const navBar = () => [['map', '地圖'], ['city', '城市'], ['gen', '將領'], ['army', '軍事'], ['trade', '貿易'], ['state', '國務']].map(([k, n]) => `<button class="${(G.sheet?.page ? G.sheet.k : G.view) === k ? 'on' : ''}" data-a="nav:${k}">${UI[k]}${n}</button>`).join('');
-export const speedBar = () => `<button class="${G.speed === 0 ? 'on' : ''}" data-a="speed:0" aria-label="暫停">${UI.pause}</button>` + [1, 2, 4, 8].map((v) => `<button class="${G.speed === v ? 'on' : ''}" data-a="speed:${v}">${v}×</button>`).join('');
+export const speedBar = () => `<button class="${G.speed === 0 ? 'on' : ''}" data-a="speed:0" aria-label="暫停">${UI.pause}</button>` + [1, 2, 4, 8, 20, 50].map((v) => `<button class="${G.speed === v ? 'on' : ''}" data-a="speed:${v}">${v}×</button>`).join('');
 export const fabs = () => (G.view === 'city' ? `<button class="fab" data-a="buildmenu">${UI.hammer}建造</button><button class="fab alt" data-a="cities">${city().name}</button>` : G.S.battles.some((b) => b.att === G.S.player || b.def === G.S.player) ? `<button class="fab" data-a="battles">${UI.army}戰鬥中</button>` : '');
 
 // ---- 各面板 ----
