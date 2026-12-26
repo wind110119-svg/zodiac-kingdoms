@@ -253,17 +253,22 @@ export function trainMax(S, c, u) {
 }
 export function moveTrain(c, dt) { const t = c.train[0]; if (!t || c.battle) return; t.left -= dt; if (t.left <= 0) { c.gar[t.u] += t.n; c.train.shift(); } }
 
+// 人口一到門檻就開放；開放後人口下降也不會再鎖住
+export function checkTier(S, k) {
+  const n = K.nat(S, k), pop = K.natPop(S, k) + K.troops(S, k);
+  while (n.tier + 1 < D.TIERS.length && pop + 1e-6 >= D.TIERS[n.tier + 1]) { n.tier++; if (K.isPlayer(S, k)) K.log(S, `全國人口達到 ${D.TIERS[n.tier].toLocaleString()}，開放：${D.TIER_NEWS[n.tier]}`, { kind: 'good', big: 1, pause: 1 }); }
+}
 export function dailyNation(S, k) {
   const n = K.nat(S, k), list = K.citiesOf(S, k); if (!list.length) return; n.inc = 0; n.season = n.season || 0;
-  let tax = 0, mk = 0, up = 0, pop = 0, svc = 0; for (const c of list) {
-    const m = K.mayorOf(S, c), t = cityTax(S, c, m); c.tax = t.tax + t.market; tax += t.tax; mk += t.market; pop += c.pop; svc += Math.min(0.00035 * Math.pow(c.pop, 1.5), t.tax * 0.5);
+  let tax = 0, mk = 0, up = 0, svc = 0; for (const c of list) {
+    const m = K.mayorOf(S, c), t = cityTax(S, c, m); c.tax = t.tax + t.market; tax += t.tax; mk += t.market; svc += Math.min(0.00035 * Math.pow(c.pop, 1.5), t.tax * 0.5);
     for (const p of c.plots) if (p && p.t !== 'part' && !(p.b > 0)) up += (D.UPKEEP[p.t] ?? D.UPKEEP.default) * (0.6 + 0.4 * p.l); for (const w of c.towers) if (w && w.l) up += 0.08 * w.l; dailyCity(S, c);
   }
   const step = 1 + R.adminStep * Math.max(0, list.length - R.adminFree), sal = K.onField(n).length * R.salary, sol = K.troops(S, k) * R.soldierPay, adm = (tax * 0.08 + svc + up + sal) * step;
   n.inc += tax + mk; n.season += tax + mk; const exp = adm + sol; n.gold += tax + mk - exp;
   n.rep = { tax, market: mk, upkeep: up * step, admin: (tax * 0.08 + svc) * step, salary: sal * step, army: sol, other: n.inc - tax - mk, net: tax + mk - exp, step };
   if (n.gold < 0) { n.debt = (n.debt || 0) + 1; if (n.gold < -100) n.gold = -100; for (const c of list) { c.order -= 0.6; if (n.debt > 10) D.UKEYS.forEach((u) => { c.gar[u] = Math.floor(c.gar[u] * 0.98); }); } if (n.debt === 1 && K.isPlayer(S, k)) K.log(S, '國庫見底，治安會下降，士兵也會離開', { kind: 'bad', slow: 1 }); } else n.debt = 0;
-  for (let t = n.tier + 1; t < D.TIERS.length; t++) if (pop + K.troops(S, k) >= D.TIERS[t]) { n.tier = t; if (K.isPlayer(S, k)) K.log(S, `全國人口達到 ${D.TIERS[t].toLocaleString()}，開放：${D.TIER_NEWS[t]}`, { kind: 'good', big: 1 }); }
+  checkTier(S, k);
   transport(S, k);
 }
 export function dailyNeutral(S, c) { c.pop = Math.min(housing(c), c.pop * 1.0006); if (!c.battle) c.wallHp = Math.min(wallMax(c), c.wallHp + 6); for (const k of D.GOOD_KEYS) c.mkt[k] += (1 - c.mkt[k]) * 0.02; if (!c.battle && K.sum(c.gar) < c.garMax) c.gar[K.pick(S, D.UKEYS)] += 1; }

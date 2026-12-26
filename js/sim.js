@@ -57,4 +57,5 @@ export function step(S) {
   if (S.over && !S.over.seen) return; const dt = D.STEP; S.st++; S.day = Math.round(S.st) / 10;
   W.moveArmies(S, dt); if (S.battles.length) W.battleStep(S); E.moveCarts(S, dt); for (const c of S.cities) if (c.train.length) E.moveTrain(c, dt);
   if (S.st % 10 === 0) daily(S);
+  if (K.nat(S, S.player).alive) E.checkTier(S, S.player);
 }
