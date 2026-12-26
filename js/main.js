@@ -83,9 +83,9 @@ function sure(k) { if (G.form.sure === k) { G.form.sure = null; return true; } G
 
 // ---- 事件訊息 ----
 function drainEvents() {
-  const S = G.S; for (const e of S.ev) { if (e.slow && G.speed > 1 && (e.kind === 'bad' || e.battle || e.offer)) { G.speed = 1; toast('速度已降回 1 倍'); } if (e.big) { bigQ.push(e); } else if (e.text && (e.kind !== 'world' || e.slow)) toast(e.text, e.kind); } S.ev.length = 0;
+  const S = G.S; for (const e of S.ev) { if (e.pause) { G.speed = 0; acc = 0; } if (e.slow && G.speed > 1 && (e.kind === 'bad' || e.battle || e.offer)) { G.speed = 1; toast('速度已降回 1 倍'); } if (e.big) { bigQ.push(e); } else if (e.text && (e.kind !== 'world' || e.slow)) toast(e.text, e.kind); } S.ev.length = 0;
   if (S.over && !S.over.seen && !G.modal) { const o = S.over, me = o.by === S.player, t = { conquer: '征服', econ: '經濟', wonder: '建設' }[o.type]; if (o.res === 'lose') modal('國家滅亡', `<p>最後一座城被${D.NATIONS[o.by].n}攻陷。你經營了 ${K.dateOf(S.day).y} 年。</p>`, [['quitnow', '回到標題', 'seal']]); else modal(me ? '達成勝利' : `${D.NATIONS[o.by].n}先達成目標`, `<p>${me ? `你達成了${t}勝利，用了 ${K.dateOf(S.day).y} 年。可以繼續經營下去。` : `${D.NATIONS[o.by].n}達成了${t}勝利。這局不會因此結束，你可以繼續經營。`}</p>`, [['overgo', '繼續經營', 'seal'], ['quitnow', '結束這局', 'lite']]); return; }
-  if (G.modal || G.battle) return; if (bigQ.length) { const e = bigQ.shift(); modal(e.kind === 'bad' ? '重要消息' : e.text.startsWith('占領') ? '捷報' : '國家大事', `<p>${esc(e.text)}</p>`, [['bigok', '知道了', 'seal'], ...(e.city != null && S.cities[e.city].owner === S.player && e.text.startsWith('占領') ? [['biggo:' + e.city, '進城看看', 'lite']] : [])]); return; }
+  if (G.modal || G.battle) return; if (bigQ.length) { const e = bigQ.shift(); modal(e.kind === 'bad' ? '重要消息' : e.text.startsWith('占領') ? '捷報' : '國家大事', `<p>${esc(e.text)}</p>${e.pause ? '<p>時間已暫停，按速度鍵繼續。</p>' : ''}`, [['bigok', '知道了', 'seal'], ...(e.city != null && S.cities[e.city].owner === S.player && e.text.startsWith('占領') ? [['biggo:' + e.city, '進城看看', 'lite']] : [])]); return; }
   const o = S.offers[0]; if (o && !o.shown) { o.shown = 1; const n = D.NATIONS[o.from].n; if (o.kind === 'peace') modal(`${n}提議停戰`, `<p>${o.gold ? `他們願意附上 ${o.gold} 金幣。` : ''}停戰後 80 天內雙方不能開戰。</p>`, [['offer:yes', '接受', 'seal'], ['offer:no', '拒絕', 'lite']]); else modal(`圍堵${n}`, `<p>${n}過於強大，各國邀請你一起對抗。加入等於向${n}宣戰，並和其他國家增進關係。</p>`, [['offer:yes', '加入', 'seal'], ['offer:no', '不參加', 'lite']]); }
 }
 const bigQ = [];
@@ -171,14 +171,15 @@ function drawBattleUI(force) {
 }
 
 // ---- 流程 ----
-function begin(S, fresh) { unmodal(); $('#modal').style.padding = ''; G.S = S; bigQ.length = 0; G.view = fresh ? 'city' : 'map'; G.city = K.nat(S, S.player).capital; G.camFor = G.city; G.cam = { map: null, city: null }; G.sheet = null; G.place = null; G.battle = null; G.form = {}; G.art = {}; G.speed = fresh ? 1 : 0; for (const o of S.offers) o.shown = 0; document.querySelector('.title,.setup')?.remove(); refresh(true); fitCam(); camCity(); Save.save(S); if (fresh) modal(`${D.NATIONS[S.player].n}建國`, `<p>你從${S.cities[G.city].name}開始，有 100 位居民、${n0(K.nat(S, S.player).gold)} 金幣和 60 天的糧食。</p><p>先蓋伐木場和食物來源，再慢慢擴大。畫面上方的旗子會提示下一步。</p>`, [['bigok', '開始經營', 'seal']]); else toast('已暫停，按速度鍵繼續'); }
+function begin(S, fresh) { unmodal(); $('#modal').style.padding = ''; G.S = S; bigQ.length = 0; G.view = fresh ? 'city' : 'map'; G.city = K.nat(S, S.player).capital; G.camFor = G.city; G.cam = { map: null, city: null }; G.sheet = null; G.place = null; G.battle = null; G.form = {}; G.art = {}; G.speed = fresh ? 1 : 0; for (const o of S.offers) o.shown = 0; E.checkTier(S, S.player); document.querySelector('.title,.setup')?.remove(); refresh(true); fitCam(); camCity(); Save.save(S); if (fresh) modal(`${D.NATIONS[S.player].n}建國`, `<p>你從${S.cities[G.city].name}開始，有 100 位居民、${n0(K.nat(S, S.player).gold)} 金幣和 60 天的糧食。</p><p>先蓋伐木場和食物來源，再慢慢擴大。畫面上方的旗子會提示下一步。</p>`, [['bigok', '開始經營', 'seal']]); else toast('已暫停，按速度鍵繼續'); }
 function overlay(h) { document.querySelector('.title,.setup')?.remove(); $('#app').insertAdjacentHTML('beforeend', h); }
 function title() { unmodal(); G.S = null; G.battle = null; G.sheet = null; for (const k of ['#top', '#nav', '#speed', '#fab', '#sheet']) put(k, ''); overlay(U.titleScreen()); }
 function setup() { const y = $('.setup')?.scrollTop || 0; overlay(U.setupScreen()); $('.setup').scrollTop = y; }
+const menuOpen = () => !!(G.sheet || G.place); // 開著面板或正在選地點時，時間暫停；關閉後照原本的速度繼續
 let last = 0, acc = 0, tUI = 0, tSave = 0, tDraw = 0;
 function frame(now) {
-  requestAnimationFrame(frame); const dt = Math.min(0.25, (now - last) / 1000 || 0); last = now; const S = G.S; G.t += dt * (G.speed ? 1 : 0);
-  if (S && G.speed && !(press && held()) && !(G.modal && !G.battle) && !(S.over && !S.over.seen)) { acc += dt * G.speed / (D.DAY_SECONDS * D.STEP); let n = 0; while (acc >= 1 && n++ < 12) { acc -= 1; step(S); if (S.ev.length) { drainEvents(); if (G.modal && !G.battle) break; } } if (acc > 2) acc = 0; }
+  requestAnimationFrame(frame); const dt = Math.min(0.25, (now - last) / 1000 || 0); last = now; const S = G.S; G.t += dt * (G.speed && !menuOpen() ? 1 : 0);
+  if (S && G.speed && !menuOpen() && !(press && held()) && !(G.modal && !G.battle) && !(S.over && !S.over.seen)) { acc += dt * G.speed / (D.DAY_SECONDS * D.STEP); let n = 0; while (acc >= 1 && n++ < 12) { acc -= 1; step(S); if (S.ev.length) { drainEvents(); if (!G.speed || (G.modal && !G.battle)) break; } } if (acc > 2) acc = 0; }
   if (S && !(press && held()) && (S.ev.length || !G.modal)) drainEvents();
   if (now - tDraw > 30) { tDraw = now; if (G.battle) drawBattleUI(); else draw(); }
   if (S && now - tUI > 400) { tUI = now; if (!G.battle) refresh(); } if (S && now - tSave > 15000) { tSave = now; if (!S.over || S.over.seen) Save.save(S); }
